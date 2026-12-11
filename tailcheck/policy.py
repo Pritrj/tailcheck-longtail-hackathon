@@ -37,15 +37,20 @@ def evaluate(snapshot: dict) -> list[dict]:
 
     top10 = conc.get("top10_share")
     if top10 is not None:
-        sev = HIGH if top10 >= 0.5 else (MEDIUM if top10 >= 0.3 else "info")
+        # On Solana the ten largest token accounts normally include pools and
+        # exchange hot wallets, so a low bar here would fire on every token and
+        # tell a reader nothing. 50% is where a handful of accounts can move the
+        # market; 70% is where they are the market.
+        sev = HIGH if top10 >= 0.7 else (MEDIUM if top10 >= 0.5 else "info")
+        unit = (conc.get("unit") or "holder") + "s"
         fired.append(dict(rule="holder-concentration", severity=sev,
-                          observed=f"top 10 token accounts hold {pct(top10)}% of supply",
+                          observed=f"top 10 {unit} hold {pct(top10)}% of supply",
                           source="solana"))
 
     biggest = conc.get("largest_share")
-    if biggest is not None and biggest >= 0.2:
+    if biggest is not None and biggest >= 0.25:
         fired.append(dict(rule="single-holder", severity=HIGH,
-                          observed=f"largest single token account holds {pct(biggest)}% of supply",
+                          observed=f"largest single {(conc.get('unit') or 'holder')} holds {pct(biggest)}% of supply",
                           source="solana"))
 
     reserve = liq.get("reserve_in_usd")
@@ -75,6 +80,24 @@ def evaluate(snapshot: dict) -> list[dict]:
         fired.append(dict(rule="price-history-thin", severity=MEDIUM,
                           observed=f"only {points} daily price points available in the window",
                           source="coingecko_chart"))
+
+    if mcap and reserve:
+        ratio = mcap / reserve
+        sev = HIGH if ratio >= 250 else (MEDIUM if ratio >= 50 else "info")
+        fired.append(dict(rule="market-cap-to-liquidity", severity=sev,
+                          observed=f"market cap is {ratio:,.0f}x the ${reserve:,.0f} of pool liquidity",
+                          source="onchain"))
+
+    if vol is not None and vol < 1_000:
+        fired.append(dict(rule="dead-market", severity=MEDIUM,
+                          observed=f"${vol:,.0f} of 24h volume: effectively untradeable",
+                          source="coingecko"))
+
+    ath_chg = md.get("ath_change_pct")
+    if ath_chg is not None and ath_chg <= -99:
+        fired.append(dict(rule="ath-drawdown", severity=MEDIUM,
+                          observed=f"trading {abs(ath_chg):.1f}% below its all-time high",
+                          source="coingecko"))
 
     dd = snapshot.get("drawdown_30d")
     if dd is not None and dd >= 0.6:

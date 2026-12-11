@@ -38,6 +38,11 @@ class CoinGecko:
         url = f"{self.base}/coins/{coin_id}/market_chart?vs_currency=usd&days={days}&interval=daily"
         return self.http.get_json(url, self._headers())
 
+    def top_holders(self, address: str) -> dict:
+        """Top token accounts by holding. Analyst plan only; callers fall back to Solana RPC."""
+        url = f"{self.base}/onchain/networks/solana/tokens/{address}/top_holders"
+        return self.http.get_json(url, self._headers(), attempts=2)
+
     def onchain_token(self, address: str) -> dict:
         """Onchain pool/liquidity data. Analyst plan only; callers treat failure as no coverage."""
         url = f"{self.base}/onchain/networks/solana/tokens/{address}"

@@ -133,23 +133,43 @@ def main() -> int:
             % (mint.get("mint_authority") or "renounced", mint.get("freeze_authority") or "renounced"))
     except Exception as exc:
         coverage.append(dict(check="mint authorities", status="unavailable", note=str(exc)[:120]))
-    say("probe", "holder concentration, largest accounts against total supply")
+    say("probe", "holder concentration, largest holders against total supply")
+    holders_done = False
+    holder_source = "wallet"
     try:
-        holders = solana.largest_holders(address, trace)
-        total = float(mint["supply"]) / (10 ** int(mint["decimals"] or 0)) if mint.get("supply") else solana.supply(address, trace)
-        amounts = [h["amount"] for h in holders["holders"]]
-        top10 = sum(amounts[:10]) / total if total else None
-        largest = amounts[0] / total if total else None
-        cite_of["solana_holders"] = trace.rows[-1]["n"]
-        snapshot.append(dict(label="Top 10 accounts hold", value=f"{top10*100:.2f}% of supply" if top10 is not None else "n/a", cite=cite_of["solana_holders"]))
-        snapshot.append(dict(label="Largest account holds", value=f"{largest*100:.2f}% of supply" if largest is not None else "n/a", cite=cite_of["solana_holders"]))
-        coverage.append(dict(check="holder concentration", status="ok", note="getTokenLargestAccounts against getTokenSupply"))
-        say("obs", "top 10 accounts hold %s, largest %s"
-            % (("%.2f%%" % (top10 * 100)) if top10 is not None else "n/a",
-               ("%.2f%%" % (largest * 100)) if largest is not None else "n/a"))
+        th = cg.top_holders(address)
+        rows = ((th.get("data") or {}).get("attributes") or {}).get("holders") or []
+        shares = [float(r.get("percentage") or 0) / 100.0 for r in rows if r.get("percentage") is not None]
+        if shares:
+            top10 = sum(shares[:10])
+            largest = shares[0]
+            cite_of["holders"] = trace.rows[-1]["n"]
+            snapshot.append(dict(label="Top 10 holders hold", value=f"{top10*100:.2f}% of supply", cite=cite_of["holders"]))
+            snapshot.append(dict(label="Largest holder holds", value=f"{largest*100:.2f}% of supply", cite=cite_of["holders"]))
+            coverage.append(dict(check="holder concentration", status="ok",
+                                 note=f"CoinGecko onchain top_holders endpoint, {len(shares)} holders ranked"))
+            say("obs", "top 10 holders hold %.2f%%, largest %.2f%%" % (top10 * 100, largest * 100))
+            holders_done = True
     except Exception as exc:
-        coverage.append(dict(check="holder concentration", status="unavailable", note=str(exc)[:120]))
-        say("skip", "holder concentration unavailable (%s) - recorded as uncovered, not guessed" % str(exc)[:70])
+        say("retry", "CoinGecko top_holders unavailable (%s), falling back to Solana RPC" % str(exc)[:60])
+    if not holders_done:
+        try:
+            holders = solana.largest_holders(address, trace)
+            total = float(mint["supply"]) / (10 ** int(mint["decimals"] or 0)) if mint.get("supply") else solana.supply(address, trace)
+            amounts = [h["amount"] for h in holders["holders"]]
+            top10 = sum(amounts[:10]) / total if total else None
+            largest = amounts[0] / total if total else None
+            cite_of["solana_holders"] = trace.rows[-1]["n"]
+            snapshot.append(dict(label="Top 10 accounts hold", value=f"{top10*100:.2f}% of supply" if top10 is not None else "n/a", cite=cite_of["solana_holders"]))
+            snapshot.append(dict(label="Largest account holds", value=f"{largest*100:.2f}% of supply" if largest is not None else "n/a", cite=cite_of["solana_holders"]))
+            coverage.append(dict(check="holder concentration", status="ok", note="getTokenLargestAccounts against getTokenSupply"))
+            holder_source = "token account"
+            say("obs", "top 10 accounts hold %s, largest %s"
+                % (("%.2f%%" % (top10 * 100)) if top10 is not None else "n/a",
+                   ("%.2f%%" % (largest * 100)) if largest is not None else "n/a"))
+        except Exception as exc:
+            coverage.append(dict(check="holder concentration", status="unavailable", note=str(exc)[:120]))
+            say("skip", "holder concentration unavailable (%s) - recorded as uncovered, not guessed" % str(exc)[:70])
 
     liq = {}
     say("probe", "pool liquidity on the onchain tokens endpoint")
@@ -175,8 +195,9 @@ def main() -> int:
             "market_cap_usd": (md.get("market_cap") or {}).get("usd"),
             "volume_24h_usd": (md.get("total_volume") or {}).get("usd"),
             "circulating_supply": md.get("circulating_supply"),
+            "ath_change_pct": (md.get("ath_change_percentage") or {}).get("usd"),
         },
-        "concentration": {"top10_share": top10, "largest_share": largest},
+        "concentration": {"top10_share": top10, "largest_share": largest, "unit": holder_source},
         "liquidity": liq,
         "drawdown_30d": dd,
         "history_points": history_points,
