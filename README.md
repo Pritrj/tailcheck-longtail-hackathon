@@ -60,6 +60,8 @@ All of it, from 11 December 2026: the traced HTTP client, the CoinGecko and Sola
 
 - `docs/tailcheck-demo.mp4`: 1 min 50 s, built from two real runs (`./run.sh BONK`, `./run.sh SLERF`) and the two HTML memos those runs wrote. Silences are compressed 4x where marked; nothing else is staged. No voice-over, captions carry it.
 - `docs/screenshot-report.png`: the generated HTML memo for BONK (real run, 11 Dec 2026).
+- `docs/screenshot-caution.png`: the same memo for SLERF, where liquidity-depth and trading-turnover fire and the verdict is CAUTION.
+- `docs/screenshot-run.png`: the CLI narrating a real run, including the holder-concentration retries and the honest skip line.
 - `docs/demo-script.md`: the shot list the video follows.
 
 While a run is in progress the CLI narrates what it is doing on stderr (`plan`, `call`, `ok`, `obs`, `retry`, `skip`, `decide`), so you can watch it work instead of staring at a blank terminal. Set `TAILCHECK_QUIET=1` to silence it; the report is unaffected.
