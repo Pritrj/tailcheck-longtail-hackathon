@@ -1,4 +1,4 @@
-# Demo video, 3 minutes
+# Demo video (recorded: docs/tailcheck-demo.mp4, 1 min 50 s)
 
 Aim: a judge should believe one real run before they run it themselves.
 

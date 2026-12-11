@@ -12,6 +12,8 @@ import time
 import urllib.error
 import urllib.request
 
+from .progress import say, short
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_DIR = os.path.join(ROOT, ".cache")
 
@@ -58,6 +60,7 @@ class HttpClient:
         cached = self._from_cache(url)
         if cached is not None:
             self.trace.add(url=url, status=200, cached=True, bytes=len(json.dumps(cached)))
+            say("cache", short(url))
             return cached
 
         delay = 4.0
@@ -67,6 +70,8 @@ class HttpClient:
             if wait > 0:
                 time.sleep(wait)
             started = time.time()
+            if attempt == 1:
+                say("call", short(url))
             req = urllib.request.Request(url, headers=headers or {})
             try:
                 with urllib.request.urlopen(req, timeout=45) as resp:
@@ -85,13 +90,16 @@ class HttpClient:
                 with open(self._cache_path(url), "w", encoding="utf-8") as fh:
                     json.dump(data, fh)
                 self.trace.add(url=url, status=200, cached=False, bytes=len(body), ms=latency, attempt=attempt)
+                say("ok", "%d ms, %s bytes" % (latency, len(body)))
                 return data
 
             last_err = f"HTTP {status}: {body[:120]}"
             self.trace.add(url=url, status=status, cached=False, ms=latency, attempt=attempt, error=body[:200])
             if status in (429, 500, 502, 503, 504):
+                say("retry", "HTTP %d on attempt %d/%d, backing off %.0fs" % (status, attempt, attempts, delay))
                 time.sleep(delay)
                 delay *= 2
                 continue
+            say("fail", "HTTP %d, not retryable" % status)
             break
         raise RuntimeError(f"request failed: {url} -> {last_err}")

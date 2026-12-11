@@ -56,11 +56,13 @@ That is the on-chain evidence: who can still mint, who can freeze holders, and h
 
 All of it, from 11 December 2026: the traced HTTP client, the CoinGecko and Solana clients, the policy, the renderer, the CLI and the README. No pre-existing project was extended.
 
-## Screenshots
+## Demo
 
+- `docs/tailcheck-demo.mp4`: 1 min 50 s, built from two real runs (`./run.sh BONK`, `./run.sh SLERF`) and the two HTML memos those runs wrote. Silences are compressed 4x where marked; nothing else is staged. No voice-over, captions carry it.
 - `docs/screenshot-report.png`: the generated HTML memo for BONK (real run, 11 Dec 2026).
+- `docs/demo-script.md`: the shot list the video follows.
 
-The 3-minute demo video is not recorded yet; `docs/demo-script.md` holds the shot list and the exact commands it follows.
+While a run is in progress the CLI narrates what it is doing on stderr (`plan`, `call`, `ok`, `obs`, `retry`, `skip`, `decide`), so you can watch it work instead of staring at a blank terminal. Set `TAILCHECK_QUIET=1` to silence it; the report is unaffected.
 
 ## Limits, stated plainly
 

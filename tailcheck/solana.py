@@ -7,6 +7,8 @@ import time
 import urllib.error
 import urllib.request
 
+from .progress import say
+
 RPC_URL = os.environ.get("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com")
 
 
@@ -16,6 +18,8 @@ def rpc(method: str, params: list, trace=None, attempts: int = 3):
     delay = 2.0
     last = ""
     for attempt in range(1, attempts + 1):
+        if attempt == 1:
+            say("rpc", "%s on the public endpoint" % method)
         req = urllib.request.Request(
             RPC_URL, data=payload, headers={"Content-Type": "application/json"}
         )
@@ -24,6 +28,7 @@ def rpc(method: str, params: list, trace=None, attempts: int = 3):
                 body = json.loads(resp.read().decode())
         except urllib.error.HTTPError as exc:
             last = f"HTTP {exc.code}"
+            say("retry", "HTTP %d on attempt %d/%d, backing off %.0fs" % (exc.code, attempt, attempts, delay))
             if trace is not None:
                 trace.add(url=RPC_URL, method=method, status=exc.code, cached=False, attempt=attempt)
             time.sleep(delay)
@@ -31,6 +36,7 @@ def rpc(method: str, params: list, trace=None, attempts: int = 3):
             continue
         if trace is not None:
             trace.add(url=RPC_URL, method=method, params=params, status=200, cached=False, attempt=attempt)
+        say("ok", "%s returned" % method)
         if "error" in body:
             raise RuntimeError(f"{method}: {body['error']}")
         return body["result"]

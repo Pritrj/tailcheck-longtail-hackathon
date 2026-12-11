@@ -11,6 +11,7 @@ import re
 import time
 
 from . import policy, render, solana
+from .progress import say
 from .cg import CoinGecko
 from .http import HttpClient, Trace
 
@@ -45,6 +46,7 @@ def main() -> int:
     cite_of = {}
 
     query = args.token.strip()
+    say("plan", "resolve '%s' to a Solana token, then probe what decides whether it is safe to touch" % query)
     plan.append(f"Resolve input '{query}' to a Solana token.")
     if ADDRESS_RE.match(query):
         data = cg.coin_by_contract(query)
@@ -66,6 +68,7 @@ def main() -> int:
             if address:
                 data, coin_id = detail, cand["id"]
                 plan.append(f"Search matched '{coin_id}' on Solana at {address}.")
+                say("plan", "matched %s on Solana at %s" % (coin_id, address))
                 break
         if not data:
             raise SystemExit(f"'{query}' matched coins but none of them is on Solana.")
@@ -83,6 +86,7 @@ def main() -> int:
 
     dd = None
     history_points = None
+    say("probe", "price history, %d days" % args.days)
     try:
         chart = cg.market_chart(coin_id, args.days)
         cite_of["coingecko_chart"] = trace.rows[-1]["n"]
@@ -95,18 +99,26 @@ def main() -> int:
         snapshot.append(dict(label=f"{args.days}d price change", value=f"{change*100:+.1f}%" if change is not None else "n/a", cite=cite_of["coingecko_chart"]))
         snapshot.append(dict(label=f"{args.days}d peak-to-trough", value=f"{dd*100:.1f}%" if dd is not None else "n/a", cite=cite_of["coingecko_chart"]))
         coverage.append(dict(check="price history", status="ok", note=f"{len(prices)} daily points from CoinGecko market_chart"))
+        say("obs", "%d daily points, %dd change %s, peak-to-trough %s"
+            % (len(prices), args.days,
+               ("%+.1f%%" % (change * 100)) if change is not None else "n/a",
+               ("%.1f%%" % (dd * 100)) if dd is not None else "n/a"))
     except Exception as exc:
         coverage.append(dict(check="price history", status="unavailable", note=str(exc)[:120]))
 
     mint, top10, largest = {}, None, None
+    say("probe", "mint and freeze authority on the mint account")
     try:
         mint = solana.mint_info(address, trace)
         cite_of["solana"] = trace.rows[-1]["n"]
         snapshot.append(dict(label="Mint authority", value=mint.get("mint_authority") or "renounced (none)", cite=cite_of["solana"]))
         snapshot.append(dict(label="Freeze authority", value=mint.get("freeze_authority") or "renounced (none)", cite=cite_of["solana"]))
         coverage.append(dict(check="mint authorities", status="ok", note="getAccountInfo jsonParsed on the mint account"))
+        say("obs", "mint authority %s, freeze authority %s"
+            % (mint.get("mint_authority") or "renounced", mint.get("freeze_authority") or "renounced"))
     except Exception as exc:
         coverage.append(dict(check="mint authorities", status="unavailable", note=str(exc)[:120]))
+    say("probe", "holder concentration, largest accounts against total supply")
     try:
         holders = solana.largest_holders(address, trace)
         total = float(mint["supply"]) / (10 ** int(mint["decimals"] or 0)) if mint.get("supply") else solana.supply(address, trace)
@@ -117,10 +129,15 @@ def main() -> int:
         snapshot.append(dict(label="Top 10 accounts hold", value=f"{top10*100:.2f}% of supply" if top10 is not None else "n/a", cite=cite_of["solana_holders"]))
         snapshot.append(dict(label="Largest account holds", value=f"{largest*100:.2f}% of supply" if largest is not None else "n/a", cite=cite_of["solana_holders"]))
         coverage.append(dict(check="holder concentration", status="ok", note="getTokenLargestAccounts against getTokenSupply"))
+        say("obs", "top 10 accounts hold %s, largest %s"
+            % (("%.2f%%" % (top10 * 100)) if top10 is not None else "n/a",
+               ("%.2f%%" % (largest * 100)) if largest is not None else "n/a"))
     except Exception as exc:
         coverage.append(dict(check="holder concentration", status="unavailable", note=str(exc)[:120]))
+        say("skip", "holder concentration unavailable (%s) - recorded as uncovered, not guessed" % str(exc)[:70])
 
     liq = {}
+    say("probe", "pool liquidity on the onchain tokens endpoint")
     try:
         oc = cg.onchain_token(address)
         attrs = ((oc.get("data") or {}).get("attributes") or {})
@@ -130,6 +147,7 @@ def main() -> int:
             cite_of["onchain"] = trace.rows[-1]["n"]
             snapshot.append(dict(label="Pool liquidity", value=render.money(liq["reserve_in_usd"]), cite=cite_of["onchain"]))
             coverage.append(dict(check="pool liquidity", status="ok", note="CoinGecko onchain tokens endpoint (total_reserve_in_usd)"))
+            say("obs", "pool liquidity %s" % render.money(liq["reserve_in_usd"]))
         else:
             coverage.append(dict(check="pool liquidity", status="empty", note="onchain endpoint returned no reserve figure"))
     except Exception as exc:
@@ -152,6 +170,7 @@ def main() -> int:
 
     fired = policy.evaluate(snap)
     verdict, reason = policy.verdict(fired)
+    say("decide", "%d rule(s) fired, verdict %s" % (len(fired), verdict))
     probes = policy.next_probes(snap)
     plan.append(f"Ran {len(fired)} rules against the snapshot; verdict {verdict}.")
     if probes:
@@ -180,6 +199,7 @@ def main() -> int:
         fh.write(render.page(rep))
     trace.write(stem + ".trace.json")
 
+    say("write", "memo, html and call trace in %s/" % args.out)
     print(f"verdict: {verdict} ({reason})")
     print(f"report: {stem}.md")
     print(f"html:   {stem}.html")
