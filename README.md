@@ -1,0 +1,70 @@
+# Tailcheck
+
+**A due-diligence agent for long-tail Solana tokens, where every number in the memo carries the request that produced it.**
+
+Long Tail hackathon (CoinGecko API x Superteam), AI Agents track. Built from scratch starting 11 December 2026.
+
+Long-tail tokens are where people get hurt: a live mint authority, a wallet holding 60% of supply, or a pool so thin that a $2k sell moves the price. Public dashboards show some of this, but they rarely tell you which figure came from where, and they go silent when a source fails. Tailcheck runs a fixed set of checks, applies explicit thresholds, and writes a memo that footnotes every figure to the exact API call behind it, plus a coverage table that says what it could not check and why.
+
+## How it works
+
+```
+plan  -> resolve the token (ticker or mint address) to a Solana mint
+act   -> call CoinGecko and Solana RPC through a traced, cached client
+observe -> assemble a snapshot: market data, price history, mint authorities, holder concentration, liquidity
+decide -> apply threshold rules, each returning a severity and the figure that fired it
+write -> Markdown + standalone HTML memo, verdict, rule table, coverage table, sources table
+```
+
+The trace is not a log bolted on afterwards: the report's footnote numbers *are* trace rows, so a reader can jump from a claim to the URL and fetch time that produced it.
+
+Rules that can fire: `mint-authority-live`, `freeze-authority-live`, `holder-concentration`, `single-holder`, `liquidity-depth`, `trading-turnover`, `price-drawdown-30d`. Any high-severity rule gives AVOID; two or more medium rules give CAUTION; otherwise PASS. Thresholds live in `tailcheck/policy.py` and are readable in one screen.
+
+## Setup
+
+Python 3.10+. No third-party packages.
+
+```bash
+git clone <repo>            # or unzip
+cd longtail-dd
+cp .env.example .env        # add COINGECKO_API_KEY (leave blank to use the public endpoint)
+./run.sh BONK               # or a mint address
+```
+
+Outputs land in `reports/`: `<coin>-<timestamp>.md`, `.html` and `.trace.json`.
+
+## How CoinGecko API is used
+
+- `GET /search?query=` to resolve a ticker to a coin id, then `GET /coins/{id}` to confirm the coin has a Solana platform and get the mint address.
+- `GET /coins/{platform}/contract/{address}` for metadata and market data (price, market cap, 24h volume, supply).
+- `GET /coins/{id}/market_chart?days=30` for the price series behind the 30-day change and peak-to-trough drawdown.
+- `GET /onchain/networks/solana/tokens/{address}` (Analyst plan) for pool liquidity, `total_reserve_in_usd`, which feeds the `liquidity-depth` rule.
+
+The client picks the Pro base URL and `x-cg-pro-api-key` header when `COINGECKO_API_KEY` is set, otherwise the public demo endpoint. Responses are cached on disk for 30 minutes and retried with exponential backoff on 429/5xx; every attempt, including cached hits, is a trace row. CoinGecko data is attributed in the report footer and in every source row.
+
+## How Solana is used
+
+Direct JSON-RPC against a Solana endpoint (`SOLANA_RPC_URL`, default public mainnet):
+
+- `getAccountInfo` (jsonParsed) on the mint: `mintAuthority`, `freezeAuthority`, supply, decimals, owner program.
+- `getTokenLargestAccounts`: the 10 largest token accounts, used for concentration.
+- `getTokenSupply`: the denominator for concentration shares.
+
+That is the on-chain evidence: who can still mint, who can freeze holders, and how concentrated the supply is right now. No wallet, no signing, no transactions.
+
+## What was built during the hackathon
+
+All of it, from 11 December 2026: the traced HTTP client, the CoinGecko and Solana clients, the policy, the renderer, the CLI and the README. No pre-existing project was extended.
+
+## Screenshots
+
+- `docs/screenshot-report.png`: the generated HTML memo for BONK (real run, 11 Dec 2026).
+
+The 3-minute demo video is not recorded yet; `docs/demo-script.md` holds the shot list and the exact commands it follows.
+
+## Limits, stated plainly
+
+- The public CoinGecko endpoint throttles hard; without an Analyst key the memo marks pool liquidity as uncovered instead of estimating it.
+- Holder concentration is best effort: it needs `getTokenLargestAccounts`, which the free public Solana RPC rate-limits aggressively. When it is refused, the memo says "unavailable" in the coverage table and the concentration rules simply do not fire. It never guesses.
+- Holder concentration uses token accounts, not owners, so one owner with several accounts is counted as several. The report says so rather than calling it a whale.
+- No social, team or contract-audit checks. A PASS means "no rule fired on the data that was checked", not "this token is safe".
