@@ -35,7 +35,7 @@ Outputs land in `reports/`: `<coin>-<timestamp>.md`, `.html` and `.trace.json`.
 
 ## How CoinGecko API is used
 
-- `GET /search?query=` to resolve a ticker to a coin id, then `GET /coins/{id}` to confirm the coin has a Solana platform and get the mint address.
+- `GET /search?query=` to resolve a ticker to a coin id, then `GET /coins/{id}` to confirm the coin has a Solana platform and get the mint address. CoinGecko keeps superseded duplicates around (SLERF has a live listing and an `[OLD]` one with a stale price), so the resolver skips listings marked `[OLD]` and prefers the better-ranked of the rest, and says in the memo that it did.
 - `GET /coins/{platform}/contract/{address}` for metadata and market data (price, market cap, 24h volume, supply).
 - `GET /coins/{id}/market_chart?days=30` for the price series behind the 30-day change and peak-to-trough drawdown.
 - `GET /onchain/networks/solana/tokens/{address}` (Analyst plan) for pool liquidity, `total_reserve_in_usd`, which feeds the `liquidity-depth` rule.

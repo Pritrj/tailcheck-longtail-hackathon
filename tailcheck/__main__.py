@@ -61,6 +61,21 @@ def main() -> int:
         candidates = exact + [c for c in found if c not in exact]
         if not candidates:
             raise SystemExit(f"No CoinGecko coin matched '{query}'.")
+        # CoinGecko keeps superseded duplicates around, marked "[OLD]" in the name
+        # (SLERF is a live example). Prefer the listing that is still current, and
+        # among those the better-ranked one; say so when a listing is skipped.
+        def superseded(c):
+            name = (c.get("name") or "").lower()
+            return "[old]" in name or "(old)" in name
+
+        fresh = [c for c in candidates if not superseded(c)]
+        skipped = [c for c in candidates if superseded(c)]
+        if skipped and fresh:
+            plan.append("Skipped superseded listing(s) CoinGecko marks [OLD]: "
+                        + ", ".join(c["id"] for c in skipped) + ".")
+            say("plan", "skipping superseded listing(s): " + ", ".join(c["id"] for c in skipped))
+        candidates = fresh or candidates
+        candidates.sort(key=lambda c: (c.get("market_cap_rank") is None, c.get("market_cap_rank") or 10 ** 9))
         data, address, coin_id = None, None, None
         for cand in candidates[:4]:
             detail = cg.coin(cand["id"])
