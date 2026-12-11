@@ -72,3 +72,7 @@ While a run is in progress the CLI narrates what it is doing on stderr (`plan`, 
 - Holder concentration is best effort: it needs `getTokenLargestAccounts`, which the free public Solana RPC rate-limits aggressively. When it is refused, the memo says "unavailable" in the coverage table and the concentration rules simply do not fire. It never guesses.
 - Holder concentration uses token accounts, not owners, so one owner with several accounts is counted as several. The report says so rather than calling it a whale.
 - No social, team or contract-audit checks. A PASS means "no rule fired on the data that was checked", not "this token is safe".
+
+## Licence
+
+MIT, for this hackathon entry only. See `LICENSE`.
